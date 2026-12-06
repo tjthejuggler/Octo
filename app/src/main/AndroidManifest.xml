@@ -5,6 +5,16 @@
     <!-- LLM calls, YouTube metadata / thumbnails / transcripts, video downloads -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Long-form video downloads run as a foreground service (WorkManager setForeground):
+         a background worker is capped at ~10 min, which a hour-long class would exceed.
+         The dataSync type matches the download-and-store work being done. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+
+    <!-- Status-bar progress notification for downloads (Android 13+ needs runtime grant;
+         the download itself works regardless — the notification is best-effort). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <!-- Tail habit integration (signature-level permission — docs/ARCHITECTURE.md §2) -->
     <uses-permission android:name="com.example.tail.permission.TAIL_INTEGRATION" />
 
@@ -29,6 +39,14 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Octo">
+
+        <!-- WorkManager's foreground-service host for long-form downloads.
+             SystemForegroundService is what setForeground() binds to; the dataSync
+             type is mandatory to declare on Android 14+ for type-matching. -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

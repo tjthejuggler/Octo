@@ -237,12 +237,17 @@ Options evaluated:
 **Chosen flow:**
 1. `NewPipeExtractor` (`com.github.TeamNewPipe:NewPipeExtractor:v0.24.x` via JitPack — add `maven("https://jitpack.io")` to `dependencyResolutionManagement` in [`settings.gradle.kts`](../settings.gradle.kts)) → `StreamInfo.getInfo(service, url)`.
 2. **Download preference:** best *muxed* (progressive) MP4 — itag 18 (360p) / itag 22 (720p) when available → single file, plays directly in Media3, no muxing needed. Yoga/stretching content does not need >720p.
-3. **No muxed stream?** → download best video stream ≤720p + best audio (m4a) as two files; play offline with Media3 `MergingMediaSource` (video + side-loaded audio). No ffmpeg.
+3. **No muxed stream?** → download best video stream (≤ the duration-aware cap, see below) + best audio (m4a) as two files; play offline with Media3 `MergingMediaSource` (video + side-loaded audio). No ffmpeg.
+3a. **Long-form support (any video length).** The library accepts every YouTube shape — Shorts, regular videos, hour-long classes — and the duration drives two policies:
+    - **Quality cap:** Shorts (≤ 3 min, `VideoLength.isShort`) may use up to 1080p; anything longer is capped at **720p** so an hour-long class stays a few hundred MB. The stream pickers fall back to the lowest available track when nothing is under the cap (a 4K-only upload still downloads).
+    - **Resumable transfers:** every track downloads with HTTP `Range` resume + automatic retries (`.part` file + a sidecar marker recording the itag; a retry that picks a different quality discards the mismatched partial rather than corrupting it). An interrupted download — dropped connection, WorkManager stop, process death — resumes from the already-written bytes.
+    - **Foreground execution:** downloads are enqueued as **expedited** work and promote to a foreground service (`dataSync`) via `setForeground`, so Android's ~10-minute background worker limit cannot kill a long transfer. If promotion is denied (Android 12+ restricts background FGS starts), the download simply continues resumably in the background.
+    - **Fail-fast on unavailable videos:** `ContentNotAvailableException` (private / removed / region-locked / age-gated) is deterministic — the row goes FAILED immediately instead of burning the retry budget; the URL row is kept per rule 4 and can be retried or deleted later.
 4. **Always persist** (Room): `videoId`, canonical URL, title, channel, durationMs, thumbnail path, local file path(s), downloadedAt. The URL is the restore key — if files are cleared, the library can re-resolve/re-download from the stored URL; thumbnails come from `https://i.ytimg.com/vi/<id>/hqdefault.jpg` (stable, no auth).
 5. Storage in `context.filesDir/videos/` (app-private, no READ_MEDIA permission); expose explicit "Export library" (JSON of rows incl. URLs) in settings.
 6. All extraction wrapped in a `YouTubeGateway` interface so a "URL-only mode" fallback (stream-at-playback-time, no download) exists if extraction breaks between releases.
 
-Tradeoffs to accept: extractor breakage risk on YouTube changes (mitigate: pinned releases, `try/catch` → fallback mode, never crash library UI); ToS considerations are the app owner's; ~30–80 MB per video disk usage (acceptable for short yoga videos; add per-video delete + total-size stats).
+Tradeoffs to accept: extractor breakage risk on YouTube changes (mitigate: pinned releases, `try/catch` → fallback mode, never crash library UI); ToS considerations are the app owner's; disk usage scales with length (~30–80 MB for Shorts, a few hundred MB for an hour-long class at the 720p cap; mitigated by per-video delete + total-size stats).
 
 ### 4.3 (c) Transcript — **PRIMARY: YouTube timedtext captions over plain HTTP (no API key, no LLM)**
 

@@ -1,15 +1,12 @@
-# ADR: Widget figure strokes are clipped to the figure silhouette
+## Long-form YouTube video support (any video length)
 
-Date: 2026-11-17 (FB28)
+**Context.** Octo's ingestion path was built around Shorts. The URL parser, manifest and worker already accepted every YouTube URL shape, so the "Shorts-only" behaviour came from hidden assumptions that only break on long videos: single-shot non-resumable downloads, an unconditional ≤1080p stream pick (≈2 GB for an hour-long class), a 3-attempt retry budget against WorkManager's ~10-minute background worker limit (each retry restarted from byte 0), and a player that looped every video forever.
 
-## Context
-`OctoWidgetRenderer.render` draws the octopus-man offscreen to a transparent Bitmap that ships to (a) the Octo home widget and (b) Tail's combined scene widget via `FigureSnapshotProvider` (content://com.example.octo.figure). When a region is "stretched", the render draws 3 expanding glow strokes (widths 4–14u) plus a White@55% edge stroke around the region path. Strokes extend ~7u beyond the path edge; over the widget's transparent background this bleed filled the gap between the legs with a whitish film. The in-app dashboard never showed the problem because its canvas background is dark.
+**Decision.**
+1. **Resumable downloads** — `VideoDownloadManager.downloadTo` now does HTTP `Range` resume with automatic retries. A `.part` file plus a sidecar marker (recording the stream itag) guards against appending a different quality's bytes to a mismatched partial.
+2. **Duration-aware quality cap** — `VideoLength` (≤180 s = Short) classifies videos; Shorts may use up to 1080p, anything longer is capped at 720p. The stream pickers fall back to the lowest available track when nothing is under the cap.
+3. **Expedited + foreground execution** — `DownloadVideoWorker` is enqueued as expedited work and promotes to a foreground service (`dataSync`, with a status-bar progress notification) so the 10-minute background limit cannot cut a long transfer. If promotion is denied (Android 12+ restricts background FGS starts), the download continues resumably in the background. Retry budget raised to 10 attempts.
+4. **Fail-fast on unavailable videos** — `ContentNotAvailableException` (private/removed/region-locked/age-gated) is deterministic, so the row fails immediately instead of burning retries. The URL row is still persisted (§4.2 hard requirement).
+5. **Player: loop only Shorts** — `REPEAT_MODE_ONE` is now applied only to Shorts; long-form videos play once and show a Replay / Finish overlay when they end (tracked via `onPlaybackStateChanged`).
 
-## Decision
-1. In `OctoWidgetRenderer.render`, all per-region glow + fill + edge passes are wrapped in `clipPath(figureClip)`, where `figureClip` is the union of all region paths for the side. The NECK glow re-trace over the PPQ head art intentionally remains OUTSIDE the clip (it must halo over the art).
-2. Head-tentacle on-body opacity: `TENTACLE_ALPHA` raised 0.40 → 0.70 in both art scripts (`scripts/make_icon_art.py`, `scripts/make_head_back_cutout.py`); the on-body PNGs (`octo_head_ppq.png`, `octo_head_ppq_back.png`) are regenerated from the archived cutouts (local deterministic reprocess — no API call).
-
-## Consequences
-- Widget/scene figure gaps (between legs, between arm and torso) stay fully transparent regardless of tier colors.
-- Glow halos no longer extend past the silhouette on the widget; the dashboard's `OctopusBodyView` keeps its unclipped glow (dark canvas, intended look) — the two renderers now intentionally differ in this one detail; keep them in sync consciously.
-- If head art is ever regenerated, re-run both scripts; dome geometry is untouched (verified byte-identical), only the below-dome alpha ramp changes.
+**Consequences.** Long-form classes (30–60+ min) download reliably and stay disk-friendly; Shorts behaviour is unchanged. Verified on-device: a 10-minute video promoted to a foreground service from a background share (`Background started FGS: Allowed`) and completed end-to-end; unavailable videos now fail fast. Design patterns (Range-resume, 720p cap, expedited FGS) were borrowed from the OffTube reference project.

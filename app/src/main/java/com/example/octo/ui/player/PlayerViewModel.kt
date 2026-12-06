@@ -1,12 +1,14 @@
 package com.example.octo.ui.player
 
 import android.app.Application
+import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import com.example.octo.OctoApplication
@@ -17,6 +19,7 @@ import com.example.octo.data.settings.SettingsRepository
 import com.example.octo.ipc.TailIntegrationClient
 import com.example.octo.player.PlaybackResolution
 import com.example.octo.player.SessionPlayerManager
+import com.example.octo.youtube.VideoLength
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -79,8 +82,16 @@ class PlayerViewModel(
         /** FB26: live media position/duration (ms) for the fullscreen seek bar. */
         val positionMs: Long = 0L,
         val durationMs: Long = 0L,
+        /**
+         * Long-form videos play once: true after the media reached its end (Shorts loop
+         * instead, so this never flips for them). The UI shows a replay/finish affordance.
+         */
+        val videoEnded: Boolean = false,
     ) {
         val isFinished: Boolean get() = finishState !is SessionFinishState.Active
+
+        /** Shorts loop; anything longer plays once. Unknown duration (0) → play once. */
+        val loopsForever: Boolean get() = video?.let { VideoLength.isShort(it.durationSeconds) } ?: false
     }
 
     private val _uiState = MutableStateFlow(UiState())
@@ -143,15 +154,30 @@ class PlayerViewModel(
         val video = requireNotNull(_uiState.value.video) { "Player created before video resolved" }
         val exo = playerManager.createPlayer(listener)
         val resolution = playerManager.resolve(video)
+        // Loop only genuinely short videos: a Short is meant to repeat while you follow
+        // along, but looping a 40-minute class would silently restart it mid-stretch.
+        // The library duration decides (metadata arrives with the download); when it is
+        // still unknown the media's own duration takes over once ExoPlayer reports it.
+        val loops = VideoLength.isShort(video.durationSeconds)
         if (resolution is PlaybackResolution.Ready) {
             exo.setMediaSource(resolution.source)
             exo.prepare()
             exo.playWhenReady = true
-            // Loop forever: end-of-media must NOT end the session; only the
-            // Finish Session button does (explicit user intent).
-            exo.repeatMode = Player.REPEAT_MODE_ONE
+            // End-of-media must NOT end the session; only the Finish Session button
+            // does (explicit user intent). For Shorts we loop; long-form pauses at the
+            // end and shows a "Video ended — replay / finish" affordance instead.
+            exo.repeatMode = if (loops) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
         }
         return exo
+    }
+
+    /** Restarts playback from zero (replay affordance shown when a long-form video ends). */
+    fun replay() {
+        val exo = playerField ?: return
+        exo.seekTo(0)
+        exo.playWhenReady = true
+        exo.play()
+        _uiState.update { it.copy(videoEnded = false) }
     }
 
     private val listener = object : Player.Listener {
@@ -159,6 +185,20 @@ class PlayerViewModel(
             _uiState.update { it.copy(isPlaying = isPlaying) }
             // Deliberately NOT tied to the timer: the session timer is wall-clock
             // and keeps running while the video is paused.
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            // Track "ended" only for play-once (long-form) media; a looping Short never
+            // reports STATE_ENDED, so this stays false for Shorts by construction.
+            if (playbackState == Player.STATE_ENDED) {
+                _uiState.update { it.copy(videoEnded = true) }
+            } else if (playbackState == Player.STATE_READY && _uiState.value.videoEnded) {
+                _uiState.update { it.copy(videoEnded = false) }
+            }
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            Log.w(TAG, "Playback error for $videoId", error)
         }
     }
 
@@ -346,6 +386,7 @@ class PlayerViewModel(
     }
 
     companion object {
+        private const val TAG = "PlayerViewModel"
         const val DISCARD_THRESHOLD_SECONDS = 30
         const val COMPLETION_RATIO = 0.8
 

@@ -11,6 +11,16 @@
     <string name="share_added">Added to Octo 🐙</string>
     <string name="share_invalid_url">No YouTube video link found</string>
 
+    <!-- Long-form video download foreground notification (DownloadNotifications) -->
+    <string name="download_channel_name">Video downloads</string>
+    <string name="download_channel_description">Progress of videos being saved for offline playback</string>
+    <string name="download_notification_text">Downloading video</string>
+    <string name="download_notification_done">Video ready for offline playback</string>
+
+    <!-- Player: long-form videos end (Shorts loop) -->
+    <string name="player_video_ended">Video ended</string>
+    <string name="player_replay">Replay</string>
+
     <!-- Library screen -->
     <string name="library_title">Library</string>
     <string name="library_subtitle">your stretch video collection</string>

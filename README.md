@@ -74,16 +74,20 @@ play-time session timer, and watch your octopus-man mascot light up tentacle by 
 
 ## Features (complete after Phase 8)
 
-- **Share ingestion** — share any YouTube watch/Shorts/youtu.be link from the YouTube app (or
-  paste it via the Library ＋ dialog); Octo queues it and downloads an offline MP4 via
-  NewPipeExtractor (muxed-first, dual-track fallback).
+- **Share ingestion** — share ANY YouTube video from the YouTube app (or paste it via the
+  Library ＋ dialog): Shorts, regular videos, and hour-long classes alike. Octo queues it and
+  downloads an offline MP4 via NewPipeExtractor (muxed-first, dual-track fallback). Long-form
+  downloads are resumable (HTTP Range) and run as a foreground service so Android's 10-minute
+  background limit can't cut them off; videos over 3 minutes are capped at 720p to keep disk
+  usage sane.
 - **Transcript + body-part analysis** — three-tier transcript fetch (timedtext scrape →
   extractor subtitles → title/description), then LLM classification (any OpenAI-compatible
   endpoint; defaults to z.ai `glm-4.6` since Phase 15) with a keyword-heuristic fallback
   when no API key is configured.
 - **Player** — Media3 offline playback (muxed or merged dual-track), timer counts *playing
   time only*, Finish/Save-and-leave/back-out semantics; one Tail broadcast per completed
-  session. Reachable via the video detail screen's Maximize button.
+  session. Shorts loop for follow-along repeats; long-form videos play once and offer
+  Replay / Finish when they end. Reachable via the video detail screen's Maximize button.
 - **Video detail** — tap a video (Library Play button, a body-part screen's video list, or
   a region on the mini map) for a small 16:9 player plus a mini octopus-man showing today's
   stretched regions (green) vs. the regions *this* video will stretch (amber).

@@ -23,10 +23,12 @@ import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -386,6 +388,47 @@ private fun FullscreenPlayerSurface(
                     ),
                     tint = Color.White,
                 )
+            }
+        }
+
+        // Long-form videos play once: when they end, offer Replay / Finish instead of a
+        // frozen last frame. (Shorts loop and never reach this state.)
+        if (state.videoEnded && !state.isFinished) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.6f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.player_video_ended),
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Button(onClick = viewModel::replay) {
+                            Icon(Icons.Filled.Replay, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.player_replay))
+                        }
+                        Button(
+                            onClick = { viewModel.finish(userPressedFinish = true) },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color.White.copy(alpha = 0.2f),
+                                contentColor = Color.White,
+                            ),
+                        ) {
+                            Text(stringResource(R.string.player_finish))
+                        }
+                    }
+                }
             }
         }
 
