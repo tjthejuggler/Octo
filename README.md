@@ -1,5 +1,22 @@
 # Octo 🐙
 
+## 2026-11-17 — FB28: widget figure transparency fixes (Tail scene widget)
+- **White gap between the legs — fixed** ([`OctoWidgetRenderer.kt`](app/src/main/java/com/example/octo/widget/OctoWidgetRenderer.kt)):
+  when a leg was colored (stretched), the 3 unclipped glow strokes + the White@55%
+  edge stroke bled ~7u past the path edges onto the widget's TRANSPARENT
+  background — over the launcher this read as a white film filling the gap
+  between the legs (the dashboard's dark canvas had hidden the same bleed).
+  The glow/edge passes are now clipped to the figure silhouette
+  (`clipPath(figureClip)` = union of all region paths); the neck glow
+  re-trace over the PPQ head art stays outside the clip on purpose.
+- **Head tentacles less transparent** ([`make_icon_art.py`](scripts/make_icon_art.py),
+  [`make_head_back_cutout.py`](scripts/make_head_back_cutout.py)):
+  `TENTACLE_ALPHA` 0.40 → 0.70; both on-body head PNGs regenerated from the
+  archived cutouts (deterministic local reprocess — dome pixels byte-identical,
+  tentacle-zone alpha ≈ 96–127 → 160–191). Verified on device via the
+  [`FigureSnapshotProvider`](app/src/main/java/com/example/octo/widget/FigureSnapshotProvider.kt)
+  serve file: between-legs corridor 95% fully transparent, rest is leg art.
+
 ## 2026-10-16 — FB27: double-tap seek + "done today" library badge
 - **Player double-tap seek (YouTube-style)** ([`PlayerScreen.kt`](app/src/main/java/com/example/octo/ui/player/PlayerScreen.kt),
   [`PlayerViewModel.kt`](app/src/main/java/com/example/octo/ui/player/PlayerViewModel.kt)): the

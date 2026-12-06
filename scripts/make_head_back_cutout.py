@@ -45,7 +45,7 @@ POCKET_MAX_DIST = 40.0
 POCKET_MIN_SIZE = 150
 CREVICE_MAX_DIST = 24.0
 DOME_H_FRAC_FALLBACK = 0.58
-TENTACLE_ALPHA = 0.40
+TENTACLE_ALPHA = 0.70   # FB28: 0.40 read too ghostly on the widget (user ask)
 
 
 def remove_background(rgb: Image.Image) -> Image.Image:

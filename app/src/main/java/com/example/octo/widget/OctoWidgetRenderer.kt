@@ -8,12 +8,14 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.Density
@@ -87,6 +89,11 @@ object OctoWidgetRenderer {
                     ?.asComposePath()
                     ?.let { spec to it }
             }
+        // Figure silhouette = union of all region paths (per side); the
+        // glow/edge strokes below are clipped to it.
+        val figureClip = Path().apply {
+            for ((_, path) in regions) addPath(path)
+        }
         val fingerTentacles = OctopusBodyGeometry.fingerTentacles.mapNotNull {
             PathParser.createPathFromPathData(it.pathData)?.asComposePath()
         }
@@ -109,28 +116,36 @@ object OctoWidgetRenderer {
             // canvas + calibrated centering constants hide the same shift).
             scale(scale, scale, pivot = Offset.Zero) {
                 translate(left = -centeringOffsetX) {
-                    for ((spec, path) in regions) {
-                        val count = todayCounts[spec.part] ?: 0
-                        // Dashboard rule: the idle neck dome is hidden under the
-                        // PPQ head art (fill only when active, for the glow).
-                        if (spec.part == BodyPart.NECK && count == 0) continue
-                        val color = todayTierColor(count)
-                        val stretched = count > 0
-                        if (stretched) {
-                            repeat(GLOW_LAYERS) { i ->
-                                drawPath(
-                                    path = path,
-                                    color = color.copy(alpha = 0.30f * pulse * (1f - i * 0.33f)),
-                                    style = Stroke(width = 4f + i * 5f, cap = StrokeCap.Round),
-                                )
+                    // Glow + edge strokes are clipped to the figure silhouette:
+                    // unclipped, they bleed past the path edges onto the
+                    // widget's TRANSPARENT background, and the gap between the
+                    // legs read as a white film (the dashboard's dark canvas
+                    // hid the same bleed). The neck glow re-trace over the head
+                    // art further down stays OUTSIDE this clip on purpose.
+                    clipPath(figureClip) {
+                        for ((spec, path) in regions) {
+                            val count = todayCounts[spec.part] ?: 0
+                            // Dashboard rule: the idle neck dome is hidden under the
+                            // PPQ head art (fill only when active, for the glow).
+                            if (spec.part == BodyPart.NECK && count == 0) continue
+                            val color = todayTierColor(count)
+                            val stretched = count > 0
+                            if (stretched) {
+                                repeat(GLOW_LAYERS) { i ->
+                                    drawPath(
+                                        path = path,
+                                        color = color.copy(alpha = 0.30f * pulse * (1f - i * 0.33f)),
+                                        style = Stroke(width = 4f + i * 5f, cap = StrokeCap.Round),
+                                    )
+                                }
                             }
+                            drawPath(path = path, color = color)
+                            drawPath(
+                                path = path,
+                                color = if (stretched) Color.White.copy(alpha = 0.55f) else BorderIdle,
+                                style = Stroke(width = 2.5f, cap = StrokeCap.Round),
+                            )
                         }
-                        drawPath(path = path, color = color)
-                        drawPath(
-                            path = path,
-                            color = if (stretched) Color.White.copy(alpha = 0.55f) else BorderIdle,
-                            style = Stroke(width = 2.5f, cap = StrokeCap.Round),
-                        )
                     }
                     for (t in fingerTentacles) {
                         drawPath(path = t, color = TentacleDeco)

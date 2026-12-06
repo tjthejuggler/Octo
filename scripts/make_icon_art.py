@@ -63,7 +63,9 @@ POCKET_MAX_DIST = 40.0    # sea-like brightness ceiling for pocket pixels
 POCKET_MIN_SIZE = 150     # px — real gaps are ≥ ~200px; detail cracks are not
 CREVICE_MAX_DIST = 24.0   # crevice shadow ≈16; tentacle outlines ≈28 → safe
 DOME_H_FRAC = 0.581       # teal-dome bottom row / cutout height (measured)
-TENTACLE_ALPHA = 0.40     # tentacles over the body keep 40% opacity
+TENTACLE_ALPHA = 0.70     # tentacles over the body keep 70% opacity (FB28:
+                          # 0.40 read too ghostly — user asked for less
+                          # transparency on the draping tentacles)
 
 
 def load_raw() -> Image.Image:
@@ -158,8 +160,9 @@ def make_on_body_head(head: Image.Image) -> Image.Image:
 
     Only the in-app octo_head_ppq.png gets this treatment — the launcher
     icon/mascot assets stay fully opaque. The dome itself (above the dome's
-    bottom edge) is untouched; below it, alpha ramps 255 → 100 with a short
-    feather so there is no hard seam across the tentacle roots.
+    bottom edge) is untouched; below it, alpha ramps 255 →
+    TENTACLE_ALPHA·255 with a short feather so there is no hard seam
+    across the tentacle roots.
     """
     img = head.copy()
     a = np.asarray(img).astype(np.float64)
