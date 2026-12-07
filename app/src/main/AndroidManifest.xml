@@ -47,6 +47,22 @@
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync"
             tools:node="merge" />
+
+        <!-- On-demand WorkManager initialization: OctoApplication implements
+             Configuration.Provider so workers get the appContainer DI via
+             OctoWorkerFactory. The library's default androidx.startup initializer
+             must be removed or WorkManager would be default-initialized first and
+             the custom factory would never be used (also a lintVital fatal). -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
         <activity
             android:name=".MainActivity"
             android:exported="true"

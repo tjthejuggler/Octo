@@ -1,12 +1,17 @@
-## Long-form YouTube video support (any video length)
+# WorkManager on-demand initialization (remove default initializer)
 
-**Context.** Octo's ingestion path was built around Shorts. The URL parser, manifest and worker already accepted every YouTube URL shape, so the "Shorts-only" behaviour came from hidden assumptions that only break on long videos: single-shot non-resumable downloads, an unconditional ≤1080p stream pick (≈2 GB for an hour-long class), a 3-attempt retry budget against WorkManager's ~10-minute background worker limit (each retry restarted from byte 0), and a player that looped every video forever.
+**Status:** accepted
+**Date:** 2026-12-06
 
-**Decision.**
-1. **Resumable downloads** — `VideoDownloadManager.downloadTo` now does HTTP `Range` resume with automatic retries. A `.part` file plus a sidecar marker (recording the stream itag) guards against appending a different quality's bytes to a mismatched partial.
-2. **Duration-aware quality cap** — `VideoLength` (≤180 s = Short) classifies videos; Shorts may use up to 1080p, anything longer is capped at 720p. The stream pickers fall back to the lowest available track when nothing is under the cap.
-3. **Expedited + foreground execution** — `DownloadVideoWorker` is enqueued as expedited work and promotes to a foreground service (`dataSync`, with a status-bar progress notification) so the 10-minute background limit cannot cut a long transfer. If promotion is denied (Android 12+ restricts background FGS starts), the download continues resumably in the background. Retry budget raised to 10 attempts.
-4. **Fail-fast on unavailable videos** — `ContentNotAvailableException` (private/removed/region-locked/age-gated) is deterministic, so the row fails immediately instead of burning retries. The URL row is still persisted (§4.2 hard requirement).
-5. **Player: loop only Shorts** — `REPEAT_MODE_ONE` is now applied only to Shorts; long-form videos play once and show a Replay / Finish overlay when they end (tracked via `onPlaybackStateChanged`).
+## Context
+`OctoApplication` implements `androidx.work.Configuration.Provider` and supplies a custom `workManagerConfiguration` built with `OctoWorkerFactory(appContainer)` so workers get dependency injection. However the merged manifest still contained the library's default `androidx.work.WorkManagerInitializer` (via `androidx.startup.InitializationProvider`).
 
-**Consequences.** Long-form classes (30–60+ min) download reliably and stay disk-friendly; Shorts behaviour is unchanged. Verified on-device: a 10-minute video promoted to a foreground service from a background share (`Background started FGS: Allowed`) and completed end-to-end; unavailable videos now fail fast. Design patterns (Range-resume, 720p cap, expedited FGS) were borrowed from the OffTube reference project.
+This is a correctness bug: WorkManager would be default-initialized by the startup provider *before* the custom `Configuration.Provider` is consulted, so `OctoWorkerFactory` would never be used for worker construction. It also failed `lintVitalRelease` (`RemoveWorkManagerInitializer`), which blocked the signed release build.
+
+## Decision
+Added a `<provider android:name="androidx.startup.InitializationProvider" ... tools:node="merge">` block in `app/src/main/AndroidManifest.xml` containing a `<meta-data android:name="androidx.work.WorkManagerInitializer" tools:node="remove"/>` entry. This is the AndroidX-prescribed way to opt into on-demand initialization. Using `tools:node="merge"` (not `remove`) on the provider is important: it strips only the WorkManager initializer meta-data while leaving the rest of the InitializationProvider intact for other AndroidX libraries (e.g. ProfileInstaller, EmojiCompat).
+
+## Consequences
+- `lintVitalRelease` now passes; the signed release APK builds.
+- Workers are guaranteed to be created through `OctoWorkerFactory`, preserving DI in both debug and release.
+- Verified in the final merged manifest: zero `WorkManagerInitializer` occurrences in the built APK.

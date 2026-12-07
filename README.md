@@ -1,5 +1,23 @@
 # Octo 🐙
 
+## 2026-12-06 — Signed release APK (shareable with friends)
+- **Release signing** ([`app/build.gradle.kts`](app/build.gradle.kts)): added a
+  `signingConfigs.release` wired from `keystores/keystore.properties` (gitignored,
+  self-signed RSA-2048 in `keystores/octo-release.jks`). The config is applied **only
+  when the props file exists** — fresh clones / CI still build (unsigned) without it.
+- **WorkManager on-demand init fix** ([`AndroidManifest.xml`](app/src/main/AndroidManifest.xml)):
+  `OctoApplication` implements `Configuration.Provider` for worker DI via
+  [`OctoWorkerFactory`](app/src/main/java/com/example/octo/OctoWorkerFactory.kt), but
+  the library's default `WorkManagerInitializer` was still merged in. Removed it via
+  `tools:node="remove"` on the `InitializationProvider` meta-data — fixes a real
+  double-init bug and unblocked `lintVitalRelease`.
+- **Build a shareable APK**: `./gradlew assembleRelease` → signed, R8-minified APK at
+  `app/build/outputs/apk/release/app-release.apk` (copied to `dist/Octo-v<version>.apk`).
+  minSdk 26 (Android 8.0+), v2-signed. **Keep `keystores/octo-release.jks` safe** —
+  rebuilding with a different key requires uninstalling before reinstalling.
+  _Note: live on-device install test was blocked (phone unreachable over ADB); the APK
+  was verified statically via `apksigner verify` + `aapt2 dump badging`._
+
 ## 2026-11-17 — FB28: widget figure transparency fixes (Tail scene widget)
 - **White gap between the legs — fixed** ([`OctoWidgetRenderer.kt`](app/src/main/java/com/example/octo/widget/OctoWidgetRenderer.kt)):
   when a leg was colored (stretched), the 3 unclipped glow strokes + the White@55%

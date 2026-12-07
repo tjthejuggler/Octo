@@ -16,3 +16,7 @@ local.properties
 
 # Scratch/screenshots from agent sessions
 .tmp/
+
+# Release signing material — never commit keystores or credentials
+keystores/
+dist/
